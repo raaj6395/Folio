@@ -1,0 +1,29 @@
+# Single VM, no Postgres: SQLite + render cache live in ./data on the host disk.
+# Needs a .env next to this file with DOMAIN.
+#   mkdir -p data && sudo chown 10001:10001 data
+#   docker compose -f docker-compose.vm.yml up -d --build
+services:
+  folio:
+    build: .
+    restart: unless-stopped
+    environment:
+      FOLIO_HOME: /data
+      FOLIO_HTTP_ADDR: 0.0.0.0:10000
+      FOLIO_PUBLIC_URL: https://${DOMAIN:?set DOMAIN in .env}
+      FOLIO_SIGNUP: ${FOLIO_SIGNUP:-open}
+    volumes:
+      - ./data:/data
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    depends_on: [folio]
+    command: caddy reverse-proxy --from ${DOMAIN} --to folio:10000
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy-data:/data
+
+volumes:
+  caddy-data:
