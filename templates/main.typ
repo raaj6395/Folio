@@ -52,8 +52,12 @@
     h(1fr)
   },
 )
+// clear=1 (the viewer's canvas SVG) drops the sheet so diagrams sit on the viewer's own backdrop;
+// the PDF, the SVG download and tiles keep it, since they are seen outside the viewer.
+#let clear = canvas and sys.inputs.at("clear", default: "") == "1"
 #set page(width: doc.at("canvas_w_mm", default: 222) * 1mm, height: auto, header: none, footer: none,
   margin: (left: 24mm, top: 24mm, bottom: 24mm, right: (doc.at("canvas_w_mm", default: 222) - 198) * 1mm)) if canvas
+#set page(fill: none, background: none) if clear
 #set text(font: t.body-font, size: t.body-size, fill: t.ink, lang: "en")
 #set par(leading: t.leading, justify: false)
 #show raw: set text(font: t.mono-font, size: 0.9em)

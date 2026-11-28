@@ -523,7 +523,8 @@ func (s *Server) svg(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	path, err := s.lb.SVG(r.Context(), nb, bs)
+	// ?clear=1 is the viewer: no sheet, so the canvas sits on the viewer's backdrop. Downloads keep the sheet.
+	path, err := s.lb.SVG(r.Context(), nb, bs, r.URL.Query().Get("clear") == "1")
 	if err != nil {
 		s.fail(w, err)
 		return

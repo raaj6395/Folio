@@ -280,7 +280,7 @@ function apply(s) {
   if (s.pages[0] !== sig) {
     const updated = sig !== "";
     sig = s.pages[0];
-    load(base + "/canvas.svg?v=" + sig + (view ? "&mode=" + view : ""));
+    load(base + "/canvas.svg?clear=1&v=" + sig + (view ? "&mode=" + view : ""));
     if (updated && changed && follow) panTo(changed);
     else if (updated && changed) folio.toast("The canvas was updated", { label: "Show me", run: () => panTo(changed) }, "update");
     else if (updated) folio.toast("The canvas was updated", null, "update");

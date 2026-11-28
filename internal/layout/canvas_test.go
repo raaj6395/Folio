@@ -8,6 +8,7 @@ import (
 	"image/png"
 	"math"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -125,12 +126,26 @@ func TestCanvasKitchenSinkAndOutputs(t *testing.T) {
 	if r.PageCount != 1 {
 		t.Fatalf("every block type must fit on one canvas, got %d pages", r.PageCount)
 	}
-	svg, err := b.SVG(context.Background(), nb, bs)
+	svg, err := b.SVG(context.Background(), nb, bs, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if out, _ := os.ReadFile(svg); !bytes.Contains(out, []byte("<svg")) {
 		t.Fatal("SVG export is not an SVG")
+	}
+	// The viewer's clear variant has no page fill or paper; the filled export stays beside it.
+	clear, err := b.SVG(context.Background(), nb, bs, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	filled, _ := os.ReadFile(svg)
+	vb := regexp.MustCompile(`viewBox="0 0 ([\d.]+) ([\d.]+)"`).FindSubmatch(filled)
+	sheet := []byte(`d="M 0 0v ` + string(vb[2]) + `h ` + string(vb[1]) + `v`)
+	if c, _ := os.ReadFile(clear); !bytes.Contains(filled, sheet) || bytes.Contains(c, sheet) {
+		t.Fatal("the clear canvas SVG must drop the page sheet, the filled one must keep it")
+	}
+	if _, err := os.Stat(svg); err != nil {
+		t.Fatal("exporting the clear SVG removed the filled one")
 	}
 	if dir := os.Getenv("FOLIO_KITCHEN"); dir != "" {
 		os.MkdirAll(dir, 0o755)
@@ -148,7 +163,7 @@ func TestCanvasKitchenSinkAndOutputs(t *testing.T) {
 	}
 	a4 := nb
 	a4.Format = "a4"
-	if _, err := b.SVG(context.Background(), a4, bs); err == nil {
+	if _, err := b.SVG(context.Background(), a4, bs, false); err == nil {
 		t.Fatal("SVG export must be canvas-only")
 	}
 }

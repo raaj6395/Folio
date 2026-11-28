@@ -43,13 +43,15 @@ func TestCached(t *testing.T) {
 	}
 }
 
-func TestDarkHasNoCanvas(t *testing.T) {
-	dark, err := Render(context.Background(), "a -> b", Style{ThemeID: 200, Font: "Inter"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	light, _ := Render(context.Background(), "a -> b", Style{Font: "Inter"})
-	if canvas.Match(dark.Data) || !canvas.Match(light.Data) {
-		t.Fatal("dark diagrams must drop the canvas rect; light ones keep it")
+// No diagram paints its own backdrop, so it never shows as a box on a canvas.
+func TestNoBackdrop(t *testing.T) {
+	for _, id := range []int64{0, 200} {
+		d, err := Render(context.Background(), "a -> b", Style{ThemeID: id, Font: "Inter"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if canvas.Match(d.Data) {
+			t.Fatalf("theme %d diagram keeps D2's backdrop rect", id)
+		}
 	}
 }

@@ -302,9 +302,13 @@ func (b *Builder) PDF(ctx context.Context, nb store.Notebook, blocks []model.Blo
 }
 
 // SVG exports a canvas as one SVG (a canvas is always a single page).
-func (b *Builder) SVG(ctx context.Context, nb store.Notebook, blocks []model.Block) (string, error) {
+// clear leaves out the page fill and paper, for the viewer to show on its own backdrop.
+func (b *Builder) SVG(ctx context.Context, nb store.Notebook, blocks []model.Block, clear bool) (string, error) {
 	if nb.Format != "canvas" {
 		return "", errors.New("SVG export is only available for canvases")
+	}
+	if clear {
+		return b.export(ctx, nb, blocks, "clear.svg")
 	}
 	return b.export(ctx, nb, blocks, "svg")
 }
@@ -326,12 +330,17 @@ func (b *Builder) exportLocked(ctx context.Context, nb store.Notebook, r *Result
 	if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
 		return filepath.Join(dir, name), nil
 	}
-	if _, err := b.typst(ctx, dir, "compile", "main.typ", name); err != nil {
+	args := []string{"compile", "main.typ", name}
+	if ext == "clear.svg" {
+		args = append(args, "--input", "clear=1")
+	}
+	if _, err := b.typst(ctx, dir, args...); err != nil {
 		return "", err
 	}
+	// Drop older layouts' exports; this layout's other variant (out-<key>.svg and out-<key>.clear.svg) stays.
 	olds, _ := filepath.Glob(filepath.Join(dir, "out*."+ext))
 	for _, o := range olds {
-		if filepath.Base(o) != name {
+		if !strings.HasPrefix(filepath.Base(o), "out-"+r.Key+".") {
 			os.Remove(o)
 		}
 	}

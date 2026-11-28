@@ -281,7 +281,7 @@ ul.perm li::before { content: "✓"; position: absolute; left: 4px; color: var(-
 body.canvas-view { overflow: hidden; }
 #stage { position: fixed; inset: 56px 0 0 0; overflow: hidden; touch-action: none; cursor: grab; outline: none; background-color: var(--bg); background-image: radial-gradient(color-mix(in srgb, var(--ink) 18%, transparent) 1px, transparent 1.5px); background-size: 24px 24px; }
 #stage.dragging { cursor: grabbing; }
-#board { position: absolute; left: 0; top: 0; max-width: none; border-radius: 3px; box-shadow: var(--shadow); user-select: none; -webkit-user-select: none; -webkit-user-drag: none; opacity: 0; transition: opacity 0.25s; }
+#board { position: absolute; left: 0; top: 0; max-width: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; opacity: 0; transition: opacity 0.25s; }
 #board.ready { opacity: 1; }
 .nb.canvas .thumb img { object-fit: contain; object-position: center; }
 

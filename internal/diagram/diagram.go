@@ -73,9 +73,8 @@ func Render(ctx context.Context, src string, st Style) (*SVG, error) {
 		return nil, fmt.Errorf("D2 render error: %v", err)
 	}
 	out = retarget(out, st.Font)
-	if st.ThemeID >= 200 {
-		out = canvas.ReplaceAll(out, nil)
-	}
+	// Drop D2's own backdrop: the page (or, on a canvas, the viewer) shows through.
+	out = canvas.ReplaceAll(out, nil)
 	x, y, w, h := viewport(out)
 	return &SVG{Data: out, WidthPx: w, HeightPx: h, Geom: geometry(d, g, x, y, w, h)}, nil
 }
@@ -175,7 +174,7 @@ func viewport(svg []byte) (x, y, w, h float64) {
 }
 
 func Key(src string, st Style) string {
-	sum := sha256.Sum256([]byte(fmt.Sprintf("r4|%d|%t|%s|%s", st.ThemeID, st.Sketch, st.Font, src)))
+	sum := sha256.Sum256([]byte(fmt.Sprintf("r5|%d|%t|%s|%s", st.ThemeID, st.Sketch, st.Font, src)))
 	return hex.EncodeToString(sum[:8])
 }
 
