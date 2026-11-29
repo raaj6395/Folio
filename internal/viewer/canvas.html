@@ -101,15 +101,30 @@ const PX_PER_MM = 96 / 25.4, MIN_Z = 0.1, MAX_Z = 4;
 const viewKey = "folio-canvas-" + id;
 let tx = 0, ty = 0, z = 1, natW = 0, natH = 0, sig = "", es = null, placed = false, updatedAt = null, saveTimer = null;
 let follow = false, marks = new Map();
+let frame = 0, zooming = null, shownW = 0;
 const q = () => (view ? "?mode=" + view : "");
 const clampZ = (v) => Math.min(MAX_Z, Math.max(MIN_Z, v));
+const DOT = 24; // #stage::before dot spacing
 
-// Zoom by width, not transform: scale(): a scaled <img> is rasterised at layout size and blurs; a wider SVG stays sharp.
+// Events only ask for a frame; paint() applies the latest state once per frame.
 function draw() {
-  board.style.width = natW * z + "px";
-  board.style.transform = "translate(" + tx + "px," + ty + "px)";
-  stage.style.backgroundPosition = tx + "px " + ty + "px";
-  $("zreset").textContent = Math.round(z * 100) + "%";
+  frame ||= requestAnimationFrame(paint);
+}
+
+// Pan and live zoom only change transforms, which the GPU applies to the board's own layer.
+// The width (a wider SVG stays sharp; scale() blurs it) is set when zooming stops, so the SVG is re-rasterised once, not per event.
+function paint() {
+  frame = 0;
+  const w = natW * z;
+  if (!zooming || !shownW) {
+    shownW = w;
+    board.style.width = w + "px";
+  }
+  board.style.transform = "translate(" + tx + "px," + ty + "px) scale(" + (shownW ? w / shownW : 1) + ")";
+  stage.style.setProperty("--dx", (((tx % DOT) + DOT) % DOT) + "px");
+  stage.style.setProperty("--dy", (((ty % DOT) + DOT) % DOT) + "px");
+  const pct = Math.round(z * 100) + "%";
+  if ($("zreset").textContent !== pct) $("zreset").textContent = pct;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => folio.store.set(viewKey, JSON.stringify({ tx, ty, z })), 300);
 }
@@ -119,6 +134,8 @@ function zoomAt(nz, cx, cy) {
   tx = cx - ((cx - tx) * nz) / z;
   ty = cy - ((cy - ty) * nz) / z;
   z = nz;
+  clearTimeout(zooming);
+  zooming = setTimeout(() => { zooming = null; draw(); }, 150);
   draw();
 }
 const center = () => [stage.clientWidth / 2, stage.clientHeight / 2];
