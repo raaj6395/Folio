@@ -250,10 +250,15 @@ func (l *List) summary() string {
 
 var calloutVariants = []string{"note", "tip", "warning", "definition", "key_point"}
 
+// calloutColors maps a color name to the variant whose theme palette has that hue.
+var calloutColors = map[string]string{"blue": "note", "green": "tip", "orange": "warning", "purple": "definition", "red": "key_point"}
+
 type Callout struct {
 	Variant string   `json:"variant"`
 	Title   string   `json:"title,omitempty"`
 	Body    []string `json:"body"`
+	Style   string   `json:"style,omitempty"`
+	Color   string   `json:"color,omitempty"`
 }
 
 func (c *Callout) validate() error {
@@ -263,6 +268,12 @@ func (c *Callout) validate() error {
 	if len(c.Body) == 0 {
 		return errors.New(`field "body" must be a list with at least one paragraph string`)
 	}
+	if c.Style != "" && c.Style != "filled" && c.Style != "outlined" {
+		return fmt.Errorf(`style must be "filled" or "outlined", got %q`, c.Style)
+	}
+	if _, ok := calloutColors[c.Color]; c.Color != "" && !ok {
+		return fmt.Errorf("color must be one of blue, green, orange, purple, red, got %q", c.Color)
+	}
 	return nil
 }
 func (c *Callout) doc() map[string]any {
@@ -270,7 +281,7 @@ func (c *Callout) doc() map[string]any {
 	for _, p := range c.Body {
 		body = append(body, ParseInline(p))
 	}
-	return map[string]any{"variant": c.Variant, "title": ParseInline(c.Title), "body": body}
+	return map[string]any{"variant": c.Variant, "title": ParseInline(c.Title), "body": body, "style": c.Style, "color": calloutColors[c.Color]}
 }
 func (c *Callout) summary() string {
 	if c.Title != "" {

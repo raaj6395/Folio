@@ -32,7 +32,9 @@ Send blocks as JSON objects. Do not include an `id` on new blocks; Folio assigns
 {"type": "page_break"}
 ```
 
-Callout `variant` is one of `note`, `tip`, `warning`, `definition`, `key_point`. `body` is a list of paragraph strings. `title` is optional.
+Callout `variant` is one of `note`, `tip`, `warning`, `definition`, `key_point`. `body` is a list of paragraph strings. `title` is optional. `style: "outlined"` gives a colored border all around and no fill; `color` (`blue`, `green`, `orange`, `purple`, `red`) overrides the variant's color. Use an outlined callout for a plain bordered box, never a `qa`, which is numbered.
+
+Code lines wrap past about 100 characters at full width and about 45 in a `two_column`. Each write reports `max_chars_per_line` for code blocks; break longer statements yourself.
 
 `spacer` size is `small`, `medium`, or `large`. Density already spaces headings, tables, diagrams, callouts, and Q&A, so a spacer is for a hole density does not cover, not a rhythm device.
 

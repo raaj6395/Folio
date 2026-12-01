@@ -30,11 +30,11 @@ func layoutOf(density string, xs ...at) *Result {
 		if end == 0 {
 			end = x.page
 		}
-		marks = append(marks, mark{x.id, "s", x.page, pt(x.y), 0, 0, 0, 0, 0, 0, 0}, mark{x.id, "e", end, pt(x.endY), 0, 0, 0, 0, 0, 0, 0})
+		marks = append(marks, mark{ID: x.id, K: "s", Page: x.page, Y: pt(x.y)}, mark{ID: x.id, K: "e", Page: end, Y: pt(x.endY)})
 	}
 	last := xs[len(xs)-1]
 	end := max(last.endPg, last.page)
-	marks = append(marks, mark{"_end", "s", end, pt(last.endY), 0, 0, 0, 0, 0, 0, 0})
+	marks = append(marks, mark{ID: "_end", K: "s", Page: end, Y: pt(last.endY)})
 	return analyze(marks, bs, density)
 }
 
@@ -63,6 +63,11 @@ func TestChecks(t *testing.T) {
 			at{id: "p", typ: "paragraph", page: 1, y: 20, endY: 60}, at{id: "t", typ: "table", page: 1, y: 64.4, endY: 90})},
 		{"callout gap measured outside its padding", "cramped", false, layoutOf("comfortable",
 			at{id: "p", typ: "paragraph", page: 1, y: 20, endY: 60}, at{id: "c", typ: "callout", page: 1, y: 68, endY: 90})},
+
+		{"two H1s on one page", "multiple_h1_on_page", true, layoutOf("comfortable",
+			at{id: "a", typ: "heading", level: 1, page: 1, y: 20, endY: 30}, at{id: "p", typ: "paragraph", page: 1, y: 30, endY: 90}, at{id: "b", typ: "heading", level: 1, page: 1, y: 95, endY: 105})},
+		{"one H1 per page", "multiple_h1_on_page", false, layoutOf("comfortable",
+			at{id: "a", typ: "heading", level: 1, page: 1, y: 20, endY: 30}, at{id: "pb", typ: "page_break", page: 1, y: 30, endY: 30}, at{id: "b", typ: "heading", level: 1, page: 2, y: 20, endY: 30})},
 
 		{"page ended early by page_break", "under_filled", true, layoutOf("comfortable",
 			at{id: "a", typ: "paragraph", page: 1, y: 20, endY: 90}, at{id: "pb", typ: "page_break", page: 1, y: 90, endY: 90}, at{id: "z", typ: "paragraph", page: 2, y: 20, endY: 30})},

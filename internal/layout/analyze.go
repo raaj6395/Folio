@@ -23,6 +23,9 @@ type mark struct {
 	W      float64 `json:"w"`      // k "img": a diagram image's width in pt
 	Lines  int     `json:"lines"`  // k "code"
 	Widest float64 `json:"widest"` // k "code": the widest line, unwrapped, in pt
+	Wrap   int     `json:"wrap"`   // k "code": first line (1-based) that wraps, 0 if none
+	Wraps  int     `json:"wraps"`  // k "code": how many lines wrap
+	Chars  int     `json:"chars"`  // k "code": monospace characters that fit on one line
 }
 
 func round1(f float64) float64 { return float64(int(f*10+0.5)) / 10 }
@@ -96,11 +99,30 @@ func analyze(marks []mark, blocks []model.Block, density string) *Result {
 }
 
 // wideIssues reports tables whose columns can't fit the width they have, even fully wrapped,
-// and code with a token too long to wrap.
+// code with a token too long to wrap or a line that wraps, and hidden answers that floated
+// to another page than their question. It also records each code block's line width.
 func wideIssues(marks []mark, r *Result) []Issue {
 	var is []Issue
 	for _, m := range marks {
+		if m.K == "code" {
+			if r.CodeChars == nil {
+				r.CodeChars = map[string]int{}
+			}
+			r.CodeChars[m.ID] = m.Chars
+		}
 		switch {
+		case m.K == "code" && m.Wrap > 0 && m.Need <= m.Have+1:
+			more := ""
+			if m.Wraps > 1 {
+				more = fmt.Sprintf(" (and %d more)", m.Wraps-1)
+			}
+			is = append(is, Issue{"code_line_wrap", r.Page(m.ID), []string{m.ID},
+				fmt.Sprintf("code %s line %d%s is longer than the %d characters that fit, so it wraps mid-statement", m.ID, m.Wrap, more, m.Chars),
+				fmt.Sprintf("break or shorten lines to at most %d characters (max_chars=%d)", m.Chars, m.Chars)})
+		case m.K == "ans" && r.Page(m.ID) != 0 && m.Page != r.Page(m.ID):
+			is = append(is, Issue{"hidden_answer_moved", r.Page(m.ID), []string{m.ID},
+				fmt.Sprintf("qa %s is on page %d but its hidden answer had no room and floated to page %d", m.ID, r.Page(m.ID), m.Page),
+				"free some space on that page (shorten a block above), or set hide_answer to false"})
 		case m.K == "w":
 			is = append(is, Issue{"wide_table", r.Page(m.ID), []string{m.ID},
 				fmt.Sprintf("table %s needs at least %.0fmm but only %.0fmm fits, so its columns overlap", m.ID, m.Need*25.4/72, m.Have*25.4/72),
@@ -235,6 +257,30 @@ func checks(r *Result, density string) []Issue {
 		}
 	}
 	is = append(is, monotoneIssues(r)...)
+	is = append(is, structureIssues(bs)...)
+	return is
+}
+
+// structureIssues: each page holds one H1 section, so two H1s on a page usually means a
+// section was moved onto it.
+func structureIssues(bs []Pos) []Issue {
+	var is []Issue
+	h1s := map[int][]string{}
+	var pages []int
+	for _, p := range bs {
+		if p.Type == "heading" && p.Level == 1 {
+			if h1s[p.Page] == nil {
+				pages = append(pages, p.Page)
+			}
+			h1s[p.Page] = append(h1s[p.Page], p.ID)
+		}
+	}
+	for _, pg := range pages {
+		if ids := h1s[pg]; len(ids) > 1 {
+			is = append(is, Issue{"multiple_h1_on_page", pg, ids[1:], fmt.Sprintf("page %d has %d H1 headings (%s); each H1 section gets its own page", pg, len(ids), strings.Join(ids, ", ")),
+				"demote the later one(s) to level 2, or insert a page_break before each; if a section was moved here, check that the page it left still starts with an H1"})
+		}
+	}
 	return is
 }
 

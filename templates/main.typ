@@ -137,17 +137,19 @@
     nosplit(limit: 0.25, block(width: 100%, { mark(b.id); items(b.items, ty == "numbered"); endmark(b.id) }))
   } else if ty == "callout" {
     let cv = t.callout.at(b.variant)
+    let hue = t.callout.at(b.at("color", default: ""), default: cv)
+    let outlined = b.at("style", default: "") == "outlined"
     nosplit(above: g.callout, below: g.callout, block(
       width: 100%,
-      fill: cv.fill,
-      stroke: if t.callout-style == "box" { 1.1pt + cv.accent } else { (left: 3pt + cv.accent) },
+      fill: if outlined { none } else { hue.fill },
+      stroke: if outlined or t.callout-style == "box" { 1.1pt + hue.accent } else { (left: 3pt + hue.accent) },
       radius: t.callout-radius,
       inset: (x: 10pt, y: 8pt),
       {
         set par(spacing: 0.65em)
         mark(b.id)
         let title = if b.title.len() > 0 { spans(b.title) } else { cv.label }
-        block(below: 0.55em, text(weight: "bold", fill: cv.accent, title))
+        block(below: 0.55em, text(weight: "bold", fill: hue.accent, title))
         for (i, p) in b.body.enumerate() {
           if i > 0 { parbreak() }
           spans(p)
@@ -163,7 +165,10 @@
         let lines = b.code.split("\n")
         let widest = calc.max(0pt, ..lines.map(l => measure(raw(l)).width))
         let need = calc.max(0pt, ..lines.map(l => l.split(regex("\\s+")).map(w => measure(raw(w)).width)).flatten())
-        [#metadata((id: b.id, k: "code", lines: lines.len(), widest: widest / 1pt, need: need / 1pt, have: (size.width - 16pt) / 1pt))<blockpos>]
+        let have = size.width - 16pt
+        let wraps = range(lines.len()).filter(i => measure(raw(lines.at(i))).width > have + 0.5pt)
+        [#metadata((id: b.id, k: "code", lines: lines.len(), widest: widest / 1pt, need: need / 1pt, have: have / 1pt,
+          wrap: if wraps.len() > 0 { wraps.first() + 1 } else { 0 }, wraps: wraps.len(), chars: int(have / measure(raw("0")).width)))<blockpos>]
       }))
       block(width: 100%, fill: t.code-bg, radius: 3pt, inset: 8pt,
         raw(b.code, lang: if b.language == "" { none } else { b.language }, block: true))
@@ -209,6 +214,7 @@
     }))
     if b.hide_answer {
       place(bottom, float: true, clearance: 8pt, rotate(180deg, block(width: 100%, text(size: 0.8em, fill: t.muted, {
+        [#metadata((id: b.id, k: "ans"))<blockpos>]
         context [*A#counter("qa").display().* ]
         spans(b.answer)
       }))))
@@ -260,8 +266,11 @@
     block(width: 100%, above: g.box, below: g.box, { mark(b.id); line(length: 100%, stroke: 0.6pt + t.rule); endmark(b.id) })
   } else if ty == "page_break" {
     mark(b.id)
+    [#metadata(none)#label("pb-" + b.id)]
     endmark(b.id)
-    if not canvas { pagebreak(weak: true) }
+    // At the very top of a page the break is a no-op: a float carried over from the page before
+    // (a hidden answer) would otherwise keep the weak break and leave a near-empty page.
+    if not canvas { context if locate(label("pb-" + b.id)).position().y > 20mm + 1pt { pagebreak(weak: true) } }
   }
 }
 

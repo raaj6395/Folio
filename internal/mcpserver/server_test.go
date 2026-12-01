@@ -134,9 +134,9 @@ func TestM1Flow(t *testing.T) {
 		t.Fatalf("export: %s %v", exp.Path, err)
 	}
 
-	var list map[string][]NotebookInfo
+	var list ListOut
 	c.call("list_notebooks", map[string]any{}, &list)
-	if len(list["notebooks"]) != 1 || list["notebooks"][0].PageCount != 2 || list["notebooks"][0].BlockCount != 4 {
+	if len(list.Notebooks) != 1 || list.Notebooks[0].PageCount != 2 || list.Notebooks[0].BlockCount != 4 {
 		t.Fatalf("list: %+v", list)
 	}
 
@@ -271,14 +271,14 @@ func TestThemes(t *testing.T) {
 	var res MutationResult
 	c.call("append_blocks", map[string]any{"notebook_id": nb.ID, "blocks": blocksArg(`[{"type":"paragraph","text":"x"}]`)}, &res)
 	c.call("set_theme", map[string]any{"notebook_id": nb.ID, "theme": "notebook"}, &res)
-	var list map[string][]NotebookInfo
+	var list ListOut
 	c.call("list_notebooks", map[string]any{}, &list)
-	if got := list["notebooks"][0]; got.Theme != "notebook" || got.Paper != "ruled" || got.PageCount != 1 {
+	if got := list.Notebooks[0]; got.Theme != "notebook" || got.Paper != "ruled" || got.PageCount != 1 {
 		t.Fatalf("%+v", got)
 	}
 	c.call("undo", map[string]any{"notebook_id": nb.ID}, &res)
 	c.call("list_notebooks", map[string]any{}, &list)
-	if got := list["notebooks"][0]; got.Theme != "dotgrid" || got.Paper != "dotted" {
+	if got := list.Notebooks[0]; got.Theme != "dotgrid" || got.Paper != "dotted" {
 		t.Fatalf("undo theme: %+v", got)
 	}
 	if msg := c.callErr("set_theme", map[string]any{"notebook_id": nb.ID, "theme": "fancy"}); !strings.Contains(msg, "valid themes: clean, notebook, dotgrid") {
@@ -322,7 +322,7 @@ func TestTwoColumn(t *testing.T) {
 	if msg := c.callErr("delete_blocks", map[string]any{"notebook_id": nb.ID, "block_ids": []string{out.Blocks[3].ID}}); !strings.Contains(msg, "right column") {
 		t.Fatal(msg)
 	}
-	if msg := c.callErr("move_blocks", map[string]any{"notebook_id": nb.ID, "block_ids": []string{left}, "after_block_id": "start"}); !strings.Contains(msg, "is inside two_column "+tc) {
+	if msg := c.callErr("move_blocks", map[string]any{"notebook_id": nb.ID, "block_ids": []string{left, out.Blocks[2].ID}, "after_block_id": "start"}); !strings.Contains(msg, "left column of two_column "+tc) {
 		t.Fatal(msg)
 	}
 	var full map[string][]map[string]json.RawMessage
@@ -383,9 +383,9 @@ func TestRenameAndDeleteNotebook(t *testing.T) {
 		t.Fatal(msg)
 	}
 	c.call("delete_notebook", map[string]any{"notebook_id": nb.ID, "confirm": true}, nil)
-	var list map[string][]NotebookInfo
+	var list ListOut
 	c.call("list_notebooks", map[string]any{}, &list)
-	if len(list["notebooks"]) != 0 {
+	if len(list.Notebooks) != 0 {
 		t.Fatalf("deleted notebook still listed: %+v", list)
 	}
 }
@@ -475,8 +475,9 @@ func TestToolListBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	js, _ := json.Marshal(tools.Tools)
-	if n := len(js); n > 35_500 {
-		t.Fatalf("tools/list is %d bytes, budget 35,500", n)
+	// 41,000 since batch_update and patch: one-time ~5.5 KB that saves resending whole blocks per edit.
+	if n := len(js); n > 41_000 {
+		t.Fatalf("tools/list is %d bytes, budget 41,000", n)
 	}
 }
 
@@ -529,9 +530,9 @@ func TestTemplates(t *testing.T) {
 	if nb.Template != "dsa_problem" || nb.Density != "compact" {
 		t.Fatalf("template and its default density: %+v", nb)
 	}
-	var list map[string][]NotebookInfo
+	var list ListOut
 	c.call("list_notebooks", map[string]any{}, &list)
-	if list["notebooks"][0].Template != "dsa_problem" {
+	if list.Notebooks[0].Template != "dsa_problem" {
 		t.Fatalf("list_notebooks: %+v", list)
 	}
 
@@ -657,4 +658,124 @@ func TestCanvas(t *testing.T) {
 	if out.Format != "canvas" {
 		t.Fatalf("undo must switch back to the canvas: %q", out.Format)
 	}
+}
+
+// Clients cut server instructions at ~4096 characters; past that the workflow steps are lost.
+func TestInstructionsFit(t *testing.T) {
+	if n := len(instructions); n > 4000 {
+		t.Fatalf("instructions are %d characters, keep them under 4000 (move detail to the guide)", n)
+	}
+}
+
+func TestPatchBatchAndNestedEdits(t *testing.T) {
+	c := newClient(t)
+	var nb NotebookInfo
+	c.call("create_notebook", map[string]any{"title": "Java notes"}, &nb)
+	if !strings.HasSuffix(nb.ViewerURL, "/n/"+nb.ID) {
+		t.Fatalf("create must return viewer_url: %+v", nb)
+	}
+	var res MutationResult
+	c.call("append_blocks", map[string]any{"notebook_id": nb.ID, "blocks": blocksArg(`[
+		{"type":"heading","level":1,"text":"Encapsulation"},
+		{"type":"code","language":"java","code":"class A {}","caption":"Java class"},
+		{"type":"two_column","left":[{"type":"paragraph","text":"left"}],"right":[{"type":"qa","question":"q1?","answer":"a"}]},
+		{"type":"heading","level":2,"text":"Access"},
+		{"type":"paragraph","text":"access body"},
+		{"type":"qa","question":"q2?","answer":"a"},
+		{"type":"heading","level":2,"text":"Tail"}]`)}, &res)
+	ids := res.ChangedBlockIDs
+	code, tc, access, body, qa2, tail := ids[1], ids[2], ids[3], ids[4], ids[5], ids[6]
+	if res.Layout.Blocks[1].MaxChars < 90 {
+		t.Fatalf("code block should report max_chars_per_line: %+v", res.Layout.Blocks[1])
+	}
+
+	// patch keeps the other fields
+	c.call("update_block", map[string]any{"notebook_id": nb.ID, "block_id": code, "patch": map[string]any{"language": "cpp", "caption": nil}}, &res)
+	var rb struct {
+		Blocks []struct{ Block map[string]any }
+	}
+	c.call("read_blocks", map[string]any{"notebook_id": nb.ID, "block_ids": []string{code}}, &rb)
+	if b := rb.Blocks[0].Block; b["language"] != "cpp" || b["code"] != "class A {}" || b["caption"] != nil {
+		t.Fatalf("patch: %+v", b)
+	}
+	if msg := c.callErr("update_block", map[string]any{"notebook_id": nb.ID, "block_id": code, "patch": map[string]any{"lang": "go"}}); !strings.Contains(msg, `unknown field "lang"`) {
+		t.Fatal(msg)
+	}
+	if msg := c.callErr("update_block", map[string]any{"notebook_id": nb.ID, "block_id": code}); !strings.Contains(msg, "exactly one of block") {
+		t.Fatal(msg)
+	}
+
+	var out Outline
+	c.call("get_outline", map[string]any{"notebook_id": nb.ID}, &out)
+	left := out.Blocks[3].ID
+	if out.Blocks[4].Summary != "Q1: q1?" || out.Blocks[7].Summary != "Q2: q2?" {
+		t.Fatalf("outline must show qa numbers: %+v", out.Blocks)
+	}
+
+	// one batch: patch a nested block, insert into a column, move a section, delete; one version
+	before := res.Version
+	c.call("batch_update", map[string]any{"notebook_id": nb.ID, "ops": []map[string]any{
+		{"op": "patch", "block_id": left, "patch": map[string]any{"text": "patched left"}},
+		{"op": "insert", "after_block_id": left, "blocks": blocksArg(`[{"type":"paragraph","text":"inserted in column"}]`)},
+		{"op": "move", "block_ids": []string{access}, "after_block_id": "start", "section": true},
+		{"op": "delete", "block_ids": []string{body}},
+	}}, &res)
+	if res.Version != before+1 || len(res.DeletedBlockIDs) != 1 || res.DeletedBlockIDs[0] != body {
+		t.Fatalf("batch: %+v", res)
+	}
+	c.call("get_outline", map[string]any{"notebook_id": nb.ID}, &out)
+	var got []string
+	for _, e := range out.Blocks {
+		got = append(got, e.Summary)
+	}
+	if out.Blocks[0].ID != access || out.Blocks[1].ID != qa2 || out.Blocks[2].Type != "heading" || out.Blocks[len(out.Blocks)-1].ID != tail {
+		t.Fatalf("section move: %s", strings.Join(got, " | "))
+	}
+	if !strings.Contains(strings.Join(got, "|"), "patched left|inserted in column") {
+		t.Fatalf("nested patch/insert: %s", strings.Join(got, " | "))
+	}
+
+	// all or nothing: a bad op leaves the notebook untouched
+	if msg := c.callErr("batch_update", map[string]any{"notebook_id": nb.ID, "ops": []map[string]any{
+		{"op": "patch", "block_id": tail, "patch": map[string]any{"text": "changed"}},
+		{"op": "delete", "block_ids": []string{"b_aaaaaaaa"}},
+	}}); !strings.Contains(msg, "ops[1] (delete)") {
+		t.Fatal(msg)
+	}
+	var after Outline
+	c.call("get_outline", map[string]any{"notebook_id": nb.ID}, &after)
+	if after.Version != res.Version || after.Blocks[len(after.Blocks)-1].Summary != "H2 Tail" {
+		t.Fatal("a failed batch must not write anything")
+	}
+
+	// a nested block can move out to the top level; a type the column refuses can't move in
+	c.call("move_blocks", map[string]any{"notebook_id": nb.ID, "block_ids": []string{left}, "after_block_id": tail}, &res)
+	c.call("get_outline", map[string]any{"notebook_id": nb.ID}, &out)
+	if last := out.Blocks[len(out.Blocks)-1]; last.ID != left || last.Parent != "" {
+		t.Fatalf("nested → top: %+v", last)
+	}
+	tableIns := c.callErr("insert_blocks", map[string]any{"notebook_id": nb.ID, "after_block_id": out.Blocks[len(out.Blocks)-3].ID, "blocks": blocksArg(`[{"type":"table","columns":["a","b"],"rows":[["1","2"]]}]`)})
+	if !strings.Contains(tableIns, "not allowed inside two_column") {
+		t.Fatal(tableIns)
+	}
+
+	// read_blocks types filter looks inside two_columns
+	var typed map[string][]ReadBlock
+	c.call("read_blocks", map[string]any{"notebook_id": nb.ID, "page": 1, "types": []string{"qa"}}, &typed)
+	if len(typed["blocks"]) != 2 {
+		t.Fatalf("types filter: %+v", typed)
+	}
+
+	// list_notebooks query and limit
+	c.call("create_notebook", map[string]any{"title": "Other"}, &nb)
+	var lo ListOut
+	c.call("list_notebooks", map[string]any{"query": "java"}, &lo)
+	if lo.Total != 1 || lo.Notebooks[0].Title != "Java notes" {
+		t.Fatalf("query: %+v", lo)
+	}
+	c.call("list_notebooks", map[string]any{"limit": 1}, &lo)
+	if lo.Total != 2 || len(lo.Notebooks) != 1 {
+		t.Fatalf("limit: %+v", lo)
+	}
+	_ = tc
 }
