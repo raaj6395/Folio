@@ -77,7 +77,7 @@ Block fields, limits, and D2 diagram patterns are in [references/blocks.md](refe
 
 `preview_diagram` before inserting a diagram with more than 4 nodes, a sequence, or any source you are not sure compiles. It returns the D2 error with a line number and does not touch the notebook.
 
-To change one block, `read_blocks` (by id, by page, or from an id) and `update_block` with the full new block. The id stays. Nested blocks inside a `two_column` can be updated, deleted, and read, but `insert_blocks` and `move_blocks` only accept top-level ids. `"start"` means the beginning.
+To change one block, `update_block` with `patch`: only the fields that change, e.g. `{"language": "cpp", "code": "..."}`. Send the full `block` only when the type changes. The id stays. For several edits (a language conversion, a round of fixes), send one `batch_update` with a list of ops (patch, update, insert, delete, move): one write, one layout pass, all or nothing. Nested ids inside a `two_column` work everywhere; inserting or moving after a nested block puts blocks into that column. `move_blocks` with `section: true` moves a heading with its whole section. `read_blocks` with `types` finds blocks of a type. `get_outline` shows each Q&A's number (Q1, Q2…), so "remove Q3" maps to an id. `"start"` means the beginning.
 
 `undo` reverts the last change. `list_versions` then `restore_version` for an older one. `delete_notebook` only when they clearly asked to delete it, and only with `confirm: true`.
 

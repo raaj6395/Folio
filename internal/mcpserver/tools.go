@@ -44,6 +44,7 @@ type NotebookInfo struct {
 	UpdatedAt  time.Time `json:"updated_at"`
 	Folder     string    `json:"folder,omitempty"`
 	Template   string    `json:"template,omitempty"`
+	ViewerURL  string    `json:"viewer_url,omitempty"`
 }
 
 func (s *Server) info(ctx context.Context, nb store.Notebook) (NotebookInfo, error) {
@@ -107,6 +108,13 @@ type guideIn struct {
 
 type listIn struct {
 	Folder string `json:"folder,omitempty" jsonschema:"Only notebooks in this folder path and its sub-folders"`
+	Query  string `json:"query,omitempty" jsonschema:"Only notebooks whose title contains this text (case-insensitive)"`
+	Limit  int    `json:"limit,omitempty" jsonschema:"At most this many notebooks, most recent first (default 50)"`
+}
+
+type ListOut struct {
+	Notebooks []NotebookInfo `json:"notebooks"`
+	Total     int            `json:"total" jsonschema:"How many notebooks matched before limit"`
 }
 
 type moveNotebookIn struct {
@@ -246,29 +254,38 @@ type ExportOut struct {
 }
 
 func (s *Server) register(m *mcp.Server) {
-	addTool(s, m, "list_notebooks", "List notebooks, most recently updated first, with the folder each is in. Pass folder to list only that folder and its sub-folders.",
-		func(ctx context.Context, _ *mcp.CallToolRequest, in listIn) (*mcp.CallToolResult, map[string][]NotebookInfo, error) {
+	addTool(s, m, "list_notebooks", "List notebooks, most recently updated first, with the folder each is in. Narrow it with folder (that folder and its sub-folders) and/or query (title search); at most limit (default 50) are returned, total says how many matched.",
+		func(ctx context.Context, _ *mcp.CallToolRequest, in listIn) (*mcp.CallToolResult, ListOut, error) {
 			nbs, err := s.st.Notebooks(userOf(ctx))
 			if err != nil {
-				return nil, nil, err
+				return nil, ListOut{}, err
 			}
 			paths, err := s.folderPaths(ctx)
 			if err != nil {
-				return nil, nil, err
+				return nil, ListOut{}, err
 			}
-			want := folderKey(in.Folder)
-			out := []NotebookInfo{}
+			if in.Limit <= 0 {
+				in.Limit = 50
+			}
+			want, q := folderKey(in.Folder), strings.ToLower(strings.TrimSpace(in.Query))
+			out := ListOut{Notebooks: []NotebookInfo{}}
 			for _, nb := range nbs {
 				if p := folderKey(paths[nb.FolderID]); want != "" && p != want && !strings.HasPrefix(p, want+"/") {
 					continue
 				}
+				if !strings.Contains(strings.ToLower(nb.Title), q) {
+					continue
+				}
+				if out.Total++; out.Total > in.Limit {
+					continue
+				}
 				info, err := s.infoIn(ctx, nb, paths)
 				if err != nil {
-					return nil, nil, err
+					return nil, ListOut{}, err
 				}
-				out = append(out, info)
+				out.Notebooks = append(out.Notebooks, info)
 			}
-			return nil, map[string][]NotebookInfo{"notebooks": out}, nil
+			return nil, out, nil
 		})
 
 	addTool(s, m, "list_folders", "List the user's folders (paths like Semester 1/Networks) with how many notebooks each holds, sub-folders included. Check it before filing a notebook so you reuse an existing folder.",
@@ -302,7 +319,7 @@ func (s *Server) register(m *mcp.Server) {
 			return nil, info, err
 		})
 
-	addTool(s, m, "create_notebook", "Create a new empty notebook, optionally in a folder. Returns its ID.",
+	addTool(s, m, "create_notebook", "Create a new empty notebook, optionally in a folder. Returns its ID and viewer_url (the link to give the user).",
 		func(ctx context.Context, _ *mcp.CallToolRequest, in createIn) (*mcp.CallToolResult, NotebookInfo, error) {
 			if strings.TrimSpace(in.Title) == "" {
 				return nil, NotebookInfo{}, fmt.Errorf("title must not be empty")
@@ -350,6 +367,7 @@ func (s *Server) register(m *mcp.Server) {
 				return nil, NotebookInfo{}, err
 			}
 			info, err := s.info(ctx, nb)
+			info.ViewerURL = s.viewer(nb.ID).URL
 			return nil, info, err
 		})
 
@@ -378,10 +396,18 @@ func (s *Server) register(m *mcp.Server) {
 				return nil, Outline{}, err
 			}
 			out := Outline{NotebookID: nb.ID, Title: nb.Title, Version: nb.Version, Theme: nb.Theme, Mode: nb.Mode, Density: nb.Density, Format: nb.Format, PageCount: r.PageCount, Guidelines: nb.Guidelines, Template: nb.Template, Blocks: []OutlineEntry{}}
+			qa := 0
+			summary := func(b model.Block) string { // qa as rendered ("Q3: ..."), so "remove Q3" maps to an ID
+				if b.Type != "qa" {
+					return b.Summary()
+				}
+				qa++
+				return fmt.Sprintf("Q%d%s", qa, strings.TrimPrefix(b.Summary(), "Q"))
+			}
 			for _, b := range bs {
-				out.Blocks = append(out.Blocks, OutlineEntry{ID: b.ID, Type: b.Type, Page: r.Page(b.ID), Summary: b.Summary()})
+				out.Blocks = append(out.Blocks, OutlineEntry{ID: b.ID, Type: b.Type, Page: r.Page(b.ID), Summary: summary(b)})
 				for _, k := range b.Children() {
-					out.Blocks = append(out.Blocks, OutlineEntry{ID: k.ID, Parent: b.ID, Type: k.Type, Page: r.Page(k.ID), Summary: k.Summary()})
+					out.Blocks = append(out.Blocks, OutlineEntry{ID: k.ID, Parent: b.ID, Type: k.Type, Page: r.Page(k.ID), Summary: summary(k)})
 				}
 			}
 			return nil, out, nil
@@ -617,14 +643,7 @@ func (s *Server) register(m *mcp.Server) {
 			if _, err := s.st.Notebook(userOf(ctx), in.NotebookID); err != nil {
 				return nil, ViewerOut{}, err
 			}
-			if s.publicURL != "" {
-				return nil, ViewerOut{URL: s.publicURL + "/n/" + in.NotebookID, Running: true}, nil
-			}
-			out := ViewerOut{URL: fmt.Sprintf("http://localhost:%d/n/%s", viewer.DefaultPort, in.NotebookID), Running: viewer.Running(viewer.DefaultPort)}
-			if !out.Running {
-				out.Hint = "The viewer is not running. Ask the user to run `folio serve` in a terminal, then open the URL."
-			}
-			return nil, out, nil
+			return nil, s.viewer(in.NotebookID), nil
 		})
 
 	addTool(s, m, "check_layout", "Score a notebook's layout (0-100) and list every layout issue per page with block IDs and a concrete fix, plus missing template sections (not scored). Call it before saying you are done.",
@@ -691,6 +710,17 @@ func (s *Server) register(m *mcp.Server) {
 			}
 			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}, nil, nil
 		})
+}
+
+func (s *Server) viewer(id string) ViewerOut {
+	if s.publicURL != "" {
+		return ViewerOut{URL: s.publicURL + "/n/" + id, Running: true}
+	}
+	out := ViewerOut{URL: fmt.Sprintf("http://localhost:%d/n/%s", viewer.DefaultPort, id), Running: viewer.Running(viewer.DefaultPort)}
+	if !out.Running {
+		out.Hint = "The viewer is not running. Ask the user to run `folio serve` in a terminal, then open the URL."
+	}
+	return out
 }
 
 // templateOf resolves a template ID; "" is no template (the zero Template, which checks nothing).

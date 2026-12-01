@@ -194,6 +194,7 @@ func TestAccountsTokensAndIsolation(t *testing.T) {
 			"update_block":            {"block_id": blockID, "block": map[string]any{"type": "paragraph", "text": "pwned"}},
 			"delete_blocks":           {"block_ids": []string{blockID}},
 			"move_blocks":             {"block_ids": []string{blockID}, "after_block_id": "start"},
+			"batch_update":            {"ops": []map[string]any{{"op": "patch", "block_id": blockID, "patch": map[string]any{"text": "pwned"}}}},
 			"set_theme":               {"theme": "clean"},
 			"rename_notebook":         {"title": "pwned"},
 			"delete_notebook":         {"confirm": true},

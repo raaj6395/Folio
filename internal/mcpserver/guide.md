@@ -37,13 +37,13 @@ Text fields accept only: `**bold**`, `*italic*`, `` `code` ``, `[text](url)`, `=
 {"type": "divider"}
 {"type": "page_break"}
 ```
-Callout variants: `note`, `tip`, `warning`, `definition`, `key_point`.
+Callout variants: `note`, `tip`, `warning`, `definition`, `key_point`. `style: "outlined"` draws a colored border all around with no fill (for "a bordered box, not filled"); `color` (`blue`, `green`, `orange`, `purple`, `red`) overrides the variant's color when the user asks for one. Use an outlined callout, not a `qa`, for a plain box: every `qa` is numbered.
 
-Limits: paragraph ≤ 2000 chars; lists ≤ 40 items and depth ≤ 3; code ≤ 80 lines; tables need 2+ columns and as many as fit the page width (`wide_table` warns when they don't), any number of rows (a long table continues on the next page with its header repeated); fill_in 1–15 lines.
+Limits: paragraph ≤ 2000 chars; lists ≤ 40 items and depth ≤ 3; code ≤ 80 lines, and lines wrap past about 100 characters at full width (about 45 in a `two_column`; each write reports `max_chars_per_line`, and `code_line_wrap` names the line), so break long statements yourself; tables need 2+ columns and as many as fit the page width (`wide_table` warns when they don't), any number of rows (a long table continues on the next page with its header repeated); fill_in 1–15 lines.
 
 Tables align text columns left and number columns right by default; `align` (one of left/center/right per column) overrides that. Inside `two_column` you may use level-3 headings, paragraphs, lists, callouts, code, `half`/`small` diagrams and Q&A.
 
-`qa` with `hide_answer: true` prints the answer upside down at the bottom of the page.
+`qa` with `hide_answer: true` prints the answer upside down at the bottom of the page. Q&As are numbered Q1, Q2… in document order; `get_outline` shows each number, so "remove Q3" maps to an ID.
 
 ## Diagrams (D2)
 Describe the graph; Folio lays it out. Basics:
@@ -117,5 +117,7 @@ The loop, at most 3 rounds:
 4. Repeat until there are none.
 
 `preview_diagram` returns the same findings and ASCII map for D2 source before you insert it. `render_pages` with `include_geometry: true` adds the summary next to the images.
-- Edit with `update_block`, `insert_blocks`, `move_blocks`, `delete_blocks` using IDs from `get_outline`. `undo` reverts the last change.
+- Edit with `update_block`, `insert_blocks`, `move_blocks`, `delete_blocks` using IDs from `get_outline`; nested IDs inside a `two_column` work with all of them (inserting or moving after a nested block puts blocks into that column). `undo` reverts the last change.
+- Send only what changes: `update_block` with `patch` (e.g. `{"language": "cpp", "code": "..."}`) merges fields into the block. For several edits, one `batch_update` with a list of ops (patch, update, insert, delete, move) writes once, all or nothing, with one layout pass.
+- To move a whole section, `move_blocks` its heading with `section: true`. `read_blocks` with `types` (e.g. `["callout"]`) finds blocks of a type, also inside columns.
 - `get_viewer_url` gives a link where the user can watch pages update live.

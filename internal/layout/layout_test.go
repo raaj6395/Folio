@@ -160,3 +160,67 @@ func TestKeepWithNextAndNoSplit(t *testing.T) {
 		}
 	}
 }
+
+func TestCodeLineWrap(t *testing.T) {
+	b := builder(t)
+	long := strings.Repeat("x", 120)
+	bs := blocks(t, `{"type":"code","language":"go","code":"short\nbalance -= amt; // `+strings.Repeat("y ", 60)+`"}`,
+		`{"type":"code","language":"go","code":"fine"}`,
+		`{"type":"code","language":"go","code":"`+long+`"}`)
+	nb := store.Notebook{ID: "n_wrap", Title: "T", Theme: "clean", Paper: "plain", Version: 1, Density: "comfortable"}
+	r, err := b.Build(context.Background(), nb, bs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wraps []string
+	for _, is := range r.Issues {
+		if is.Check == "code_line_wrap" {
+			wraps = append(wraps, is.Blocks[0])
+			if !strings.Contains(is.Problem, "line 2") {
+				t.Errorf("want line 2 named: %s", is.Problem)
+			}
+		}
+	}
+	// The unbreakable token is wide_code, not also code_line_wrap.
+	if len(wraps) != 1 || wraps[0] != bs[0].ID {
+		t.Fatalf("code_line_wrap on %v, want only %s; issues %+v", wraps, bs[0].ID, r.Issues)
+	}
+	if c := r.CodeChars[bs[1].ID]; c < 95 || c > 115 {
+		t.Fatalf("full-width chars per line = %d, want ~105", c)
+	}
+}
+
+// A hidden answer that floats onto the next page used to stop the following weak
+// page_break from collapsing, leaving a page with nothing but that answer.
+func TestPageBreakAtTopIsNoop(t *testing.T) {
+	b := builder(t)
+	raws := []string{`{"type":"heading","level":1,"text":"One"}`}
+	for range 5 {
+		raws = append(raws, `{"type":"paragraph","text":"`+strings.Repeat("word ", 150)+`"}`)
+	}
+	raws = append(raws, `{"type":"qa","question":"`+strings.Repeat("w ", 42)+`","answer":"a","hide_answer":true}`, `{"type":"page_break"}`, `{"type":"heading","level":1,"text":"Two"}`)
+	bs := blocks(t, raws...)
+	nb := store.Notebook{ID: "n_pb", Title: "T", Theme: "clean", Paper: "plain", Version: 1, Density: "compact"}
+	r, err := b.Build(context.Background(), nb, bs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	qa, h := r.Blocks[len(bs)-3], r.Page(bs[len(bs)-1].ID)
+	if h != qa.EndPage+1 {
+		t.Fatalf("qa ends on page %d but the next H1 is on page %d: blank page", qa.EndPage, h)
+	}
+	if !has(r, "hidden_answer_moved") {
+		t.Fatalf("want hidden_answer_moved; issues %+v", r.Issues)
+	}
+}
+
+func TestOutlinedColoredCallout(t *testing.T) {
+	b := builder(t)
+	bs := blocks(t, `{"type":"callout","variant":"definition","style":"outlined","color":"green","body":["x"]}`)
+	for _, th := range []string{"clean", "notebook", "dotgrid"} {
+		nb := store.Notebook{ID: "n_co_" + th, Title: "T", Theme: th, Paper: "plain", Version: 1, Mode: "dark"}
+		if _, err := b.Build(context.Background(), nb, bs); err != nil {
+			t.Fatalf("%s: %v", th, err)
+		}
+	}
+}

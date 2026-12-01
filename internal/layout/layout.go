@@ -45,18 +45,19 @@ type Pos struct {
 }
 
 type Result struct {
-	Key          string        `json:"key"`
-	DocHash      string        `json:"doc_hash"`
-	PageCount    int           `json:"page_count"`
-	Blocks       []Pos         `json:"blocks"`
-	LastPageFill float64       `json:"last_page_fill_pct"`
-	PageFill     []float64     `json:"page_fill_pct"`
-	Nested       []Pos         `json:"nested,omitempty"`
-	Warnings     []string      `json:"warnings"`
-	Issues       []Issue       `json:"issues"`
-	CanvasWMM    float64       `json:"canvas_w_mm,omitempty"`
-	CanvasHMM    float64       `json:"canvas_h_mm,omitempty"`
-	Elapsed      time.Duration `json:"-"`
+	Key          string         `json:"key"`
+	DocHash      string         `json:"doc_hash"`
+	PageCount    int            `json:"page_count"`
+	Blocks       []Pos          `json:"blocks"`
+	LastPageFill float64        `json:"last_page_fill_pct"`
+	PageFill     []float64      `json:"page_fill_pct"`
+	Nested       []Pos          `json:"nested,omitempty"`
+	Warnings     []string       `json:"warnings"`
+	Issues       []Issue        `json:"issues"`
+	CanvasWMM    float64        `json:"canvas_w_mm,omitempty"`
+	CanvasHMM    float64        `json:"canvas_h_mm,omitempty"`
+	CodeChars    map[string]int `json:"code_chars,omitempty"` // code block ID → monospace characters per line
+	Elapsed      time.Duration  `json:"-"`
 	// For inspect_render and check_layout only; writes and get_layout_info don't show them.
 	Boxes    []BlockBox `json:"boxes,omitempty"`
 	Diagrams []Placed   `json:"diagrams,omitempty"`
@@ -180,7 +181,7 @@ var templateHash = func() string {
 	return hex.EncodeToString(h.Sum(nil))[:8]
 }()
 
-const renderVersion = "r4"
+const renderVersion = "r5"
 
 func key(nb store.Notebook) string {
 	return fmt.Sprintf("v%d-%s-%s-%s-%s-%s-t%s", nb.Version, nb.Theme, nb.Paper, nb.Mode, nb.Density, nb.Format, templateHash)
@@ -251,7 +252,7 @@ func (b *Builder) build(ctx context.Context, nb store.Notebook, blocks []model.B
 	if err := os.WriteFile(filepath.Join(dir, "doc.json"), js, 0o644); err != nil {
 		return nil, err
 	}
-	raw, err := b.typst(ctx, dir, "eval", `query(<blockpos>).map(it => (id: it.value.id, k: it.value.k, page: it.location().page(), y: it.location().position().y / 1pt, x: it.location().position().x / 1pt, need: it.value.at("need", default: 0), have: it.value.at("have", default: 0), pt: it.value.at("pt", default: 0), w: it.value.at("w", default: 0), lines: it.value.at("lines", default: 0), widest: it.value.at("widest", default: 0)))`, "--in", "main.typ")
+	raw, err := b.typst(ctx, dir, "eval", `query(<blockpos>).map(it => (id: it.value.id, k: it.value.k, page: it.location().page(), y: it.location().position().y / 1pt, x: it.location().position().x / 1pt, need: it.value.at("need", default: 0), have: it.value.at("have", default: 0), pt: it.value.at("pt", default: 0), w: it.value.at("w", default: 0), lines: it.value.at("lines", default: 0), widest: it.value.at("widest", default: 0), wrap: it.value.at("wrap", default: 0), wraps: it.value.at("wraps", default: 0), chars: it.value.at("chars", default: 0)))`, "--in", "main.typ")
 	if err != nil {
 		return nil, err
 	}

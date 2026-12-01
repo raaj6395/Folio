@@ -277,3 +277,16 @@
   - an ASCII map of whole pages (the per-block lines cover it);
   - cell boxes for Folio's own table blocks (`clipped` covers the failure that matters);
   - per-cell boxes for D2 `class` shapes.
+
+## 2026-12-01 — Editing speed and layout fixes from an AI author's session
+- **Decision:** From a real session's feedback (4 OOPS notebooks, ~60 voice edits):
+  - `update_block` takes `patch` (only the fields to change) as well as the full `block`. New `batch_update` applies patch/update/insert/delete/move ops in order, in one write: one version, one layout pass, all or nothing.
+  - `insert_blocks` and `move_blocks` accept nested IDs: after a block in a `two_column`, blocks go into that column (the column still checks the types it allows). `move_blocks` with `section: true` moves a heading with its section (up to the next heading of the same or a higher level, or a page_break). `delete_blocks` returns `deleted_block_ids`. `read_blocks` takes `types`.
+  - Callouts take `style` (`filled`/`outlined`) and `color` (blue, green, orange, purple, red, mapped onto the variant palettes so every theme and mode has them).
+  - New checks: `code_line_wrap` (with the chars that fit, also returned per code block as `max_chars_per_line`), `hidden_answer_moved`, `multiple_h1_on_page`.
+  - `get_outline` shows each qa's number (Q1, Q2…). `create_notebook` returns `viewer_url`. `list_notebooks` takes `query` and `limit` (default 50) and returns `total`.
+  - Server instructions are cut to under 4,000 characters (clients truncate at ~4,096; step 5 was being lost). `TestInstructionsFit` guards it.
+- **Root cause of the blank pages:** a `qa` with `hide_answer` places its answer as a bottom float. When the page was full, the float went to the next page, which then counted as non-empty, so the following weak `pagebreak` gave a page holding only that answer. A `page_break` at the very top of a page is now a no-op (decided from a labelled metadata placed before the break; reading the context's own position oscillates).
+- **Size:** `TestToolListBudget` is now 41,000 (40,708 used, +5.5 KB): cheaper than resending whole blocks on every edit.
+- **Not built:** landscape A4 (page size is a constant across layout, inspect and the viewer); `find_replace`; `qa.label`/`numbered` (outlined callouts remove the reason to repurpose qa); `fields`/`cursor` on `list_notebooks`; `demote_headings`; a `page_starts_without_h1` hint (it misfires on templates that break before "Code").
+- **Affects interface/behaviour?** yes (additive; `list_notebooks` output gains `total`) — **User approved?** from the feedback document

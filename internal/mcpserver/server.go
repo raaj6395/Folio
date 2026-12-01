@@ -27,10 +27,10 @@ var instructions = instructionsHead + "\n" + templateRules + notetemplates.Index
 
 const instructionsHead = `Folio typesets study notes onto A4 pages, or onto one unbounded canvas. You write structured blocks; Folio measures text, flows it across pages and handles breaks. Never think in coordinates.
 
-Canvas (create_notebook format "canvas", or set_theme format to switch): pick it for flowcharts, architecture maps, mind maps, whiteboards or anything too big for a page. Diagrams keep their natural size (up to ~350 nodes); other blocks are A4-width cards stacked top to bottom. No page_break; page-fill numbers and the H1-per-page rules don't apply, canvas_mm gives its size. See "Canvas" in get_authoring_guide.
+Canvas (format "canvas" on create_notebook or set_theme): one unbounded sheet for flowcharts, architecture maps, mind maps or anything too big for a page. Diagrams keep their natural size; page_break and the page rules don't apply. See "Canvas" in get_authoring_guide.
 
-Notebooks are dark by default; pass mode "light" to create_notebook (or set_theme) only when the user asks for light/printing. Density (compact, comfortable default, airy) adds gaps automatically.
-Every block has a stable ID (b_xxxxxxxx); use IDs for small targeted edits instead of rewriting.
+Notebooks are dark by default; pass mode "light" only when the user asks for light/printing. Density (compact, comfortable default, airy) adds gaps automatically.
+Every block has a stable ID (b_xxxxxxxx). Edit by ID instead of rewriting: update_block with patch (only the changed fields), batch_update for several edits in one write.
 Folders: when the user names a folder, course or subject to keep notes in, pass folder to create_notebook (a path like "Semester 1/Networks", at most 3 levels) or use move_notebook. Call list_folders first if unsure and reuse an existing folder; don't invent folders the user didn't ask for.`
 
 const templateRules = `Templates: each kind of note has a blueprint. Pick it from the request without asking, call get_authoring_guide with template=<id>, pass template to create_notebook and write every required section; when adding to a notebook, keep its template (get_outline). Switch if the user asks.
@@ -40,17 +40,16 @@ const instructionsTail = `Layout rules (full version in get_authoring_guide):
 - Each H1 section fits on one page; put a page_break before every H1 except the first.
 - Aim for 60-95% page fill. Under 50% before a page_break/new H1, or a few % spilling onto the next page, are problems to fix.
 - Don't stack everything top to bottom: put related things side by side with two_column (half diagram left, steps/bullets/callout right; a column may start with a level-3 heading). Pair short callouts.
-- Spacing comes from density; don't add spacers before every H2. In "legacy" notebooks switch density to comfortable via set_theme.
-- Diagrams: at most ~6 nodes, 1-3 word labels, at most ~40% of the page tall. Prefer size half inside two_column (about 3 nodes across); chains of 4+ nodes go full width with direction: right.
+- Spacing comes from density; don't add spacers before every H2.
+- Diagrams: at most ~6 nodes, 1-3 word labels, at most ~40% of the page tall. Prefer size half inside two_column; chains of 4+ nodes go full width with direction: right.
 - Short paragraphs (2-4 sentences); tables for comparisons, lists for enumerations; end each section with 1-2 qa or fill_in.
-- Text is left-aligned; tables align text left and numbers right automatically.
 
 Workflow:
 1. get_authoring_guide (with template when the note fits one) if you haven't, then create_notebook (or list_notebooks).
-2. Write a whole section per append_blocks call.
+2. Write a whole section per append_blocks call; group follow-up edits into one batch_update.
 3. Read each write's layout, warnings and layout_hints; fix issues before moving on.
 4. Before saying done: check_layout, fix what it reports, then render_pages once on the changed pages (max 2); if you can't see images, use inspect_render instead and fix its findings (at most 3 rounds). In your reply, name the template you used in one line.
-5. The user's notebook_guidelines (get_outline, first write response, get_notebook_guidelines) override these rules; save lasting preferences with set_notebook_guidelines.`
+5. The user's notebook_guidelines override these rules; save lasting preferences with set_notebook_guidelines.`
 
 //go:embed guide.md
 var guideBody string
@@ -101,8 +100,8 @@ const blockDescription = `One block. Set "type" plus that type's fields:
 - heading: level (1-3), text. Level 1 = section title.
 - paragraph: text (max 2000 chars).
 - bullets / numbered: items: [{text, children?: [items]}]; nesting depth max 3, max 40 items total.
-- callout: variant (note|tip|warning|definition|key_point), title? (string), body: [string, ...] one string per paragraph.
-- code: language (e.g. "go", "python", "" for plain), code (max 80 lines), caption?.
+- callout: variant (note|tip|warning|definition|key_point), title? (string), body: [string, ...] one string per paragraph, style? (filled|outlined: border, no fill), color? (blue|green|orange|purple|red).
+- code: language (e.g. "go", "python", "" for plain), code (max 80 lines), caption?. Lines over ~100 chars (~45 in a two_column) wrap; writes report max_chars_per_line.
 - table: columns: [header strings; as many as fit the width, else a wide_table warning], rows: [[cell, ...], ...] (long tables continue on the next page; each row exactly len(columns) cells), caption?, align? ([left|center|right per column]; default left, numeric columns right).
 - qa: question, answer, hide_answer? (bool; true prints the answer upside down at the page bottom for self-testing).
 - fill_in: prompt, lines (1-15). Blank ruled lines for the reader to write on.
@@ -207,6 +206,7 @@ type BlockPage struct {
 	ID       string  `json:"id"`
 	Page     int     `json:"page"`
 	HeightMM float64 `json:"height_mm,omitempty"`
+	MaxChars int     `json:"max_chars_per_line,omitempty"` // code blocks: longer lines wrap
 }
 
 type LayoutSummary struct {
@@ -221,6 +221,7 @@ type LayoutSummary struct {
 type MutationResult struct {
 	Version            int           `json:"version"`
 	ChangedBlockIDs    []string      `json:"changed_block_ids"`
+	DeletedBlockIDs    []string      `json:"deleted_block_ids,omitempty"`
 	Layout             LayoutSummary `json:"layout"`
 	Warnings           []string      `json:"warnings"`
 	LayoutHints        []string      `json:"layout_hints,omitempty"`
@@ -273,7 +274,14 @@ func (s *Server) result(ctx context.Context, nb store.Notebook, bs []model.Block
 		res.LayoutHints = append(res.LayoutHints, fmt.Sprintf("canvas %.0f×%.0f mm is too big to read in one image: before finishing, check its labels and arrows with render_pages tiles (1-%d, %d across)", r.CanvasWMM, r.CanvasHMM, cols*rows, cols))
 	}
 	for _, id := range changed {
-		res.Layout.Blocks = append(res.Layout.Blocks, BlockPage{id, r.Page(id), r.Height(id)})
+		res.Layout.Blocks = append(res.Layout.Blocks, BlockPage{id, r.Page(id), r.Height(id), r.CodeChars[id]})
+		if b, ok := findAny(bs, id); ok {
+			for _, k := range b.Children() {
+				if r.CodeChars[k.ID] > 0 {
+					res.Layout.Blocks = append(res.Layout.Blocks, BlockPage{ID: k.ID, Page: r.Page(k.ID), MaxChars: r.CodeChars[k.ID]})
+				}
+			}
+		}
 	}
 	return res
 }
