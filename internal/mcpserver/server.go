@@ -27,13 +27,14 @@ var instructions = instructionsHead + "\n" + templateRules + notetemplates.Index
 
 const instructionsHead = `Folio typesets study notes onto A4 pages, or onto one unbounded canvas. You write structured blocks; Folio measures text, flows it across pages and handles breaks. Never think in coordinates.
 
-Canvas (format "canvas" on create_notebook or set_theme): one unbounded sheet for flowcharts, architecture maps, mind maps or anything too big for a page. Diagrams keep their natural size; page_break and the page rules don't apply. See "Canvas" in get_authoring_guide.
+Canvas (format "canvas" on create_notebook or set_theme): one unbounded sheet for flowcharts, architecture maps, mind maps or anything too big for a page. page_break and the page rules don't apply. See "Canvas" in get_authoring_guide.
 
 Notebooks are dark by default; pass mode "light" only when the user asks for light/printing. Density (compact, comfortable default, airy) adds gaps automatically.
 Every block has a stable ID (b_xxxxxxxx). Edit by ID instead of rewriting: update_block with patch (only the changed fields), batch_update for several edits in one write.
-Folders: when the user names a folder, course or subject to keep notes in, pass folder to create_notebook (a path like "Semester 1/Networks", at most 3 levels) or use move_notebook. Call list_folders first if unsure and reuse an existing folder; don't invent folders the user didn't ask for.`
+Folders: only when the user names a folder, course or subject, pass folder to create_notebook (e.g. "Semester 1/Networks", at most 3 levels) or use move_notebook; reuse an existing one (list_folders).`
 
-const templateRules = `Templates: each kind of note has a blueprint. Pick it from the request without asking, call get_authoring_guide with template=<id>, pass template to create_notebook and write every required section; when adding to a notebook, keep its template (get_outline). Switch if the user asks.
+const templateRules = `Diagram only: "draw X" for a given input (a tree for an array), "just the diagram" or "no text" = one diagram block: preview_diagram, append it, give the viewer link. No template, other blocks or checks.
+Templates: each kind of note has a blueprint. For note requests, pick it without asking, call get_authoring_guide with template=<id>, pass template to create_notebook and write every required section; when adding to a notebook, keep its template (get_outline).
 `
 
 const instructionsTail = `Layout rules (full version in get_authoring_guide):
@@ -48,7 +49,7 @@ Workflow:
 1. get_authoring_guide (with template when the note fits one) if you haven't, then create_notebook (or list_notebooks).
 2. Write a whole section per append_blocks call; group follow-up edits into one batch_update.
 3. Read each write's layout, warnings and layout_hints; fix issues before moving on.
-4. Before saying done: check_layout, fix what it reports, then render_pages once on the changed pages (max 2); if you can't see images, use inspect_render instead and fix its findings (at most 3 rounds). In your reply, name the template you used in one line.
+4. Check in proportion: skip checks for a single block; for one page, render only if check_layout scores under 90. Otherwise check_layout, fix what it reports, then render_pages once on the changed pages (max 2); no images? use inspect_render instead (at most 3 rounds). In your reply, name the template you used in one line.
 5. The user's notebook_guidelines override these rules; save lasting preferences with set_notebook_guidelines.`
 
 //go:embed guide.md

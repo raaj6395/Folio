@@ -1,7 +1,7 @@
 ---
 name: Cheat sheet
 label: Cheat sheet
-use_when: dense revision on one or two pages ("cheat sheet", "one page", "quick revision", "exam tomorrow"), or a library or command reference (Git, Go channels, pandas)
+use_when: dense revision on one or two pages ("cheat sheet", "one page", "quick revision"), or a library or command reference (Git, pandas)
 max_pages: 2
 density: compact
 ---
