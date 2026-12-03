@@ -1,6 +1,6 @@
 ---
 name: folio-notes
-description: Write, revise, and lay out study notes as real Folio notebook pages through the Folio MCP connector. Use this whenever the user asks for notes, revision notes, a cheat sheet, a study page, a summary to print or study from, a flowchart, mind map or architecture map on a canvas, or to add, fix, restyle, undo, or export a Folio notebook — even if they only say "make notes on X", "turn this into notes", or "notes for my exam" and never name Folio. Plan the pages, write the blocks, and fix the layout yourself. Do not use this for Apple Notes, a markdown file, a Google Doc, or a slide deck.
+description: Write, revise, and lay out study notes as real Folio notebook pages through the Folio MCP connector. Use this whenever the user asks for notes, revision notes, a cheat sheet, a study page, a summary to print or study from, a flowchart, mind map or architecture map on a canvas, a single diagram to draw (a tree, graph or flow for a given input), or to add, fix, restyle, undo, or export a Folio notebook — even if they only say "make notes on X", "turn this into notes", or "notes for my exam" and never name Folio. Plan the pages, write the blocks, and fix the layout yourself. Do not use this for Apple Notes, a markdown file, a Google Doc, or a slide deck.
 compatibility: Requires the Folio MCP connector to be connected in this chat. Tools are create_notebook, append_blocks, check_layout, and the other Folio tools.
 ---
 
@@ -10,9 +10,19 @@ Folio typesets study notes onto A4 pages, or onto one big canvas for flowcharts 
 
 The user should not have to review a draft, pick a layout, or tell you a page looks empty. Decide, write, read the layout report, fix it, and hand them a link.
 
+## Diagram only
+
+When the user asks to draw or visualize one thing ("draw the segment tree for [1,2,1,2,3,4]", "just the diagram", "only the tree", "no text", "sirf diagram"), or gives a concrete instance (an array, a graph, a string) without asking for notes, the deliverable is one diagram block and nothing else:
+
+1. `preview_diagram` the D2 source.
+2. `append_blocks` with that one `diagram` block (into the notebook they named, or a new one).
+3. `get_viewer_url`, and reply with the link in one line.
+
+No template, no authoring guide, no blocks.md, no code, no Q&A, no `check_layout` or `render_pages`. Ignore `oversized_diagram` and fill hints when the diagram is the only block. If it is unclear whether they want a diagram or full notes, and the notebook is empty, ask one short question before writing.
+
 ## Before you write
 
-Confirm the Folio tools are available (`list_notebooks`, `create_notebook`, `append_blocks`, and the rest). If they are not, stop and tell the user to connect the Folio connector, then start a new chat. Do not imitate the notes as markdown.
+Confirm the Folio tools are available (`list_notebooks`, `create_notebook`, `append_blocks`, and the rest). If they are not, stop and tell the user to connect the Folio connector, then start a new chat. Do not imitate the notes as markdown. If the tools are deferred, load every Folio tool you will need in one tool-search call at the start, not one at a time.
 
 Call `list_folders` and `list_notebooks` before creating anything.
 
@@ -61,17 +71,29 @@ Use `==highlight==` once per section, on the phrase that is the answer. Inline t
 
 Write like study notes: concrete, with one worked example (a request, a number, a small input). Skip conclusions, motivational lines, and filler. Code only when the topic is code, and keep it short.
 
-Block fields, limits, and D2 diagram patterns are in [references/blocks.md](references/blocks.md). Read that file before the first `append_blocks` of the session.
+The common block shapes:
+
+```json
+{"type":"heading","level":1,"text":"TCP handshake"}
+{"type":"paragraph","text":"Opens a connection in **three** segments."}
+{"type":"two_column","left":[{"type":"diagram","source":"client -> server: SYN","size":"half"}],"right":[{"type":"numbered","items":[{"text":"SYN"},{"text":"SYN-ACK"},{"text":"ACK"}]}]}
+{"type":"table","columns":["Method","Idempotent"],"rows":[["PUT","yes"],["POST","no"]]}
+{"type":"callout","variant":"key_point","title":"Remember","body":["No data before the third segment."]}
+{"type":"qa","question":"Why three segments?","answer":"Both sides confirm their sequence numbers.","hide_answer":true}
+{"type":"page_break"}
+```
+
+Other fields, limits, and D2 diagram patterns are in [references/blocks.md](references/blocks.md). Read it only when you need a block type or field not shown above.
 
 ## Writing loop
 
 1. `create_notebook` with the title, theme, paper, mode, density, and folder. Title is the topic ("TCP handshake"), not "Notes".
-2. Plan the H1s silently. Do not show an outline and wait.
+2. Plan the H1s silently. Do not show an outline and wait. But before a write of more than about 10 blocks or a page, send one line saying what you are about to write ("Writing 2 pages on segment trees…") and check for newer user messages. A correction such as "only the tree" or "no text" is a hard constraint that overrides the template.
 3. `append_blocks` one whole section at a time, at most 50 blocks per call. Pass `expected_version` from the previous result so a second writer cannot overwrite you.
 4. Read the result before the next section: `layout.page_fill_pct`, `layout.last_page_free_mm`, `warnings`, and `layout_hints`. Each hint looks like `p2 under_filled (b_xxxxxxxx): add content...`. Fix that page before starting the next H1.
 5. If a warning says the change was saved but layout is still computing, do not send the same blocks again. Call `get_layout_info` after a few seconds, then continue.
 6. If a write is rejected, fix the reported block and resend only that call. A version mismatch means someone else wrote: `get_outline`, then retry once with the new version.
-7. When the sections are in, `check_layout`. Fix what it reports. Two repair passes is enough.
+7. Check in proportion to what you wrote. A single block: skip `check_layout` and `render_pages`. One page: `check_layout`, and render only if the score is under 90. More: `check_layout`, fix what it reports, two repair passes at most, then step 8.
 8. `render_pages` once, on the pages you changed, at most 2 pages, default 80 ppi. Look at the images. Fix clipped text, a colliding diagram, or a heading stranded at the bottom. Do not render the whole notebook, and do not render again unless that fix was large. Rendering is limited to about 30 calls a minute.
 9. `get_viewer_url`. If they asked for a file or to print, `export_pdf` and include that URL too.
 

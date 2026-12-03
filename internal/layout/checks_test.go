@@ -84,7 +84,9 @@ func TestChecks(t *testing.T) {
 			at{id: "pb", typ: "page_break", page: 2, y: 140, endY: 140}, at{id: "h2", typ: "heading", level: 1, page: 3, y: 20, endY: 30}, at{id: "q", typ: "paragraph", page: 3, y: 30, endY: 200})},
 
 		{"diagram over 40% of the page", "oversized_diagram", true, layoutOf("comfortable",
-			at{id: "d", typ: "diagram", page: 1, y: 20, endY: 130})},
+			at{id: "p", typ: "paragraph", page: 1, y: 20, endY: 30}, at{id: "d", typ: "diagram", page: 1, y: 35, endY: 145})},
+		{"a lone diagram may be big", "oversized_diagram", false, layoutOf("comfortable",
+			at{id: "h", typ: "heading", level: 1, page: 1, y: 20, endY: 30}, at{id: "d", typ: "diagram", page: 1, y: 35, endY: 200})},
 		{"diagram under 40% of the page", "oversized_diagram", false, layoutOf("comfortable",
 			at{id: "d", typ: "diagram", page: 1, y: 20, endY: 100})},
 

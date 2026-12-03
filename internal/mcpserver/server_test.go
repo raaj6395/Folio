@@ -235,8 +235,13 @@ func TestDiagrams(t *testing.T) {
 		t.Fatal(msg)
 	}
 	var res MutationResult
+	// A diagram-only notebook gets no size hint: there is nothing for the diagram to crowd out.
 	c.call("append_blocks", map[string]any{"notebook_id": nb.ID, "blocks": blocksArg(`[{"type":"diagram","source":"client -> api: request\napi -> db","size":"half","caption":"Flow"}]`)}, &res)
-	if res.Layout.PageCount != 1 || len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "% of the page") || len(res.LayoutHints) != 1 || !strings.HasPrefix(res.LayoutHints[0], "p1 oversized_diagram ("+res.ChangedBlockIDs[0]+")") {
+	if len(res.Warnings) != 0 || len(res.LayoutHints) != 0 {
+		t.Fatalf("lone diagram: %+v", res)
+	}
+	c.call("append_blocks", map[string]any{"notebook_id": nb.ID, "blocks": blocksArg(`[{"type":"paragraph","text":"Then it grows."}]`)}, &res)
+	if res.Layout.PageCount != 1 || len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "% of the page") || len(res.LayoutHints) != 1 || !strings.HasPrefix(res.LayoutHints[0], "p1 oversized_diagram (") {
 		t.Fatalf("%+v", res)
 	}
 	var out Outline

@@ -1,7 +1,7 @@
 ---
 name: DSA problem
 label: DSA
-use_when: one coding problem (a LeetCode/GFG/Codeforces link or number, "given an array…", "solve")
+use_when: one coding problem to solve (a LeetCode/GFG/Codeforces link or number, a problem statement, "solve")
 required: Problem, Approach, Code, Complexity
 density: compact
 ---
@@ -21,7 +21,7 @@ density: compact
 
 ## Rules
 - Never invent the statement or constraints. If no link or text was given and the problem isn't well known, ask for it.
-- The code must be correct: trace it against the examples before writing it. Python unless the user or the notebook guidelines name a language.
+- The code must be correct: trace it by hand against the examples before writing it (that trace is the Dry run table; no need to run it). "Trace the code" means that table. Python unless the user or the notebook guidelines name a language.
 - Name the pattern with its standard name (sliding window, two pointers, BFS, topological sort, monotonic stack, DP on subsequences…), so notebooks can be filed by pattern.
 
 ## Skeleton

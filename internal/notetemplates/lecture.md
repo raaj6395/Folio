@@ -1,7 +1,7 @@
 ---
 name: Lecture
 label: Lecture
-use_when: notes from a course lecture (slides, a course PDF or transcript, "lecture 3", "week 3", "class notes")
+use_when: notes from a course lecture (slides, a course PDF or transcript, "lecture 3", "class notes")
 required: Key terms, Summary
 ---
 **Unit:** one lecture = several H1s, each on its own page:

@@ -1,7 +1,7 @@
 ---
 name: Article
 label: Article
-use_when: notes on something someone else wrote or said (a blog post, paper, talk, video or book chapter; "summarise this article")
+use_when: notes on something someone else wrote or said (a blog post, paper, talk, video or book chapter)
 required: Key ideas, My take
 ---
 **Unit:** one source = one H1, titled with the source's title. 1-2 pages.

@@ -250,8 +250,14 @@ func checks(r *Result, density string) []Issue {
 				"shorten it, split it, or move a smaller block before it")
 		}
 	}
+	content := 0 // blocks other than headings and spacing: a lone diagram has nothing to crowd out
 	for _, p := range bs {
-		if p.Type == "diagram" && p.Page == p.EndPage && p.EndYMM-p.YMM > OversizedDiagramFrac*contentHeightMM {
+		if !stackSkip[p.Type] && p.Type != "heading" {
+			content++
+		}
+	}
+	for _, p := range bs {
+		if p.Type == "diagram" && content > 1 && p.Page == p.EndPage && p.EndYMM-p.YMM > OversizedDiagramFrac*contentHeightMM {
 			add("oversized_diagram", p.Page, []string{p.ID}, fmt.Sprintf("diagram %s is %.0fmm tall, %.0f%% of the page", p.ID, p.EndYMM-p.YMM, (p.EndYMM-p.YMM)/contentHeightMM*100),
 				`use size "half" inside a two_column next to its explanation, or add "direction: right" to the source`)
 		}

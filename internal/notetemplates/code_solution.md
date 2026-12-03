@@ -1,7 +1,7 @@
 ---
 name: Code solution
 label: Code
-use_when: a fix, how-to or implementation in a real stack (a stack trace or error, "how I fixed…", "implement X in Go", code from the user's repo)
+use_when: a fix, how-to or implementation in a real stack (a stack trace or error, "how I fixed…", "implement X in Go")
 required: Problem, Solution, How it works
 density: compact
 ---
