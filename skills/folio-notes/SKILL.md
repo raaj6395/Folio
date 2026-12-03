@@ -12,7 +12,7 @@ The user should not have to review a draft, pick a layout, or tell you a page lo
 
 ## Diagram only
 
-When the user asks to draw or visualize one thing ("draw the segment tree for [1,2,1,2,3,4]", "just the diagram", "only the tree", "no text", "sirf diagram"), or gives a concrete instance (an array, a graph, a string) without asking for notes, the deliverable is one diagram block and nothing else:
+When the user asks to draw or visualize one thing ("draw the segment tree for [1,2,1,2,3,4]", "just the diagram", "only the tree", "no text", "sirf diagram"), or gives a concrete instance (an array, a graph, a string) and asks to see it rather than to solve or explain it, the deliverable is one diagram block and nothing else:
 
 1. `preview_diagram` the D2 source.
 2. `append_blocks` with that one `diagram` block (into the notebook they named, or a new one).
